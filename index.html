@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f7f5ff">
+  <title>Mi Tablero Financiero</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-bg" aria-hidden="true">
+    <div class="bg-orb purple"></div>
+    <div class="bg-orb cyan"></div>
+    <div class="bg-orb lime"></div>
+    <div class="bg-grid"></div>
+  </div>
+
+  <!-- Onboarding -->
+  <div id="onboarding" class="overlay" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+    <div class="modal-card">
+      <div class="modal-progress">
+        <span id="stepDot1" class="step-dot active"></span>
+        <span id="stepDot2" class="step-dot"></span>
+      </div>
+
+      <form id="stepName" class="onboarding-step active" novalidate>
+        <p class="eyebrow">Bienvenido al juego</p>
+        <h1 id="onboardingTitle">¿Cómo te llamas?</h1>
+        <p class="muted">Arma tu tablero financiero y mira tu dinero de un vistazo.</p>
+        <label class="field">
+          <span>Tu nombre</span>
+          <input id="nameInput" type="text" maxlength="40" autocomplete="name" placeholder="Ej. Ana" required>
+        </label>
+        <p id="nameError" class="field-error" aria-live="polite"></p>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary">Siguiente</button>
+        </div>
+      </form>
+
+      <form id="stepSalary" class="onboarding-step" novalidate>
+        <p class="eyebrow">Paso 2 de 2</p>
+        <h2>Cuéntame de tu sueldo</h2>
+        <p class="muted">Con esto calculamos cuánto te queda disponible.</p>
+
+        <label class="field">
+          <span>Sueldo</span>
+          <div class="input-with-prefix">
+            <span class="prefix">$</span>
+            <input id="salaryInput" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" required>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>¿Cada cuánto lo recibes?</span>
+          <div class="segmented" role="radiogroup" aria-label="Frecuencia de sueldo">
+            <label class="segment"><input type="radio" name="salaryFrequency" value="weekly"><span>Semanal</span></label>
+            <label class="segment"><input type="radio" name="salaryFrequency" value="biweekly" checked><span>Quincenal</span></label>
+            <label class="segment"><input type="radio" name="salaryFrequency" value="monthly"><span>Mensual</span></label>
+          </div>
+        </label>
+
+        <label class="field">
+          <span id="salaryDateLabel">Fecha de tu próximo pago</span>
+          <input id="salaryDateInput" type="date" required>
+        </label>
+
+        <p id="salaryError" class="field-error" aria-live="polite"></p>
+        <div class="modal-actions two">
+          <button type="button" id="backToName" class="btn btn-ghost">Atrás</button>
+          <button type="submit" class="btn btn-primary">Crear mi tablero</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- App -->
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow glow-text">Tu centro de mando</p>
+        <h1 id="greeting">Hola</h1>
+        <p id="subGreeting" class="muted">Mantén presionado o haz clic derecho en el tablero para agregar gastos o ahorros.</p>
+      </div>
+      <div class="topbar-actions">
+        <button id="addItemBtn" class="btn btn-primary btn-small" type="button">+ Agregar</button>
+        <button id="resetBtn" class="btn btn-ghost btn-small" type="button" title="Borrar datos guardados en este navegador">Reiniciar</button>
+      </div>
+    </header>
+
+    <main id="board" class="board" tabindex="0" aria-label="Tablero financiero infinito">
+      <div id="boardWorld" class="board-world">
+        <svg id="connections" class="connections" aria-hidden="true"></svg>
+
+        <!-- Nodo sueldo -->
+        <section id="salaryWindow" class="float-window main-window" data-connect-target="salary" aria-label="Resumen de sueldo" style="--x: 24px; --y: 24px;">
+        <div class="window-header" data-drag-handle="salaryWindow">
+          <div class="window-title">
+            <span class="window-dot salary-dot"></span>
+            <div>
+              <p class="window-kicker">Nodo principal · Sueldo</p>
+              <h2 id="salaryWindowTitle">Tu dinero disponible</h2>
+            </div>
+          </div>
+          <div class="window-tools">
+            <button type="button" class="pin-btn" data-pin="salaryWindow" aria-label="Fijar ventana" title="Fijar / desfijar">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5ZM12 14v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <span id="salaryFrequencyBadge" class="badge">Mensual</span>
+          </div>
+        </div>
+        <div class="window-body salary-body">
+          <div class="gauge-wrap">
+            <div class="gauge-bar" role="img" aria-label="Dinero restante" id="gaugeBar">
+              <div id="gaugeFill" class="gauge-bar-fill"></div>
+              <div class="gauge-bar-glow"></div>
+            </div>
+            <div class="gauge-readout">
+              <p class="gauge-label">Te queda</p>
+              <p id="remainingAmount" class="gauge-value">$0</p>
+              <p id="remainingPercent" class="gauge-percent">0% del sueldo</p>
+            </div>
+          </div>
+
+          <div class="salary-stats">
+            <div class="stat"><span class="stat-label">Sueldo</span><strong id="salaryAmountStat">$0</strong></div>
+            <div class="stat"><span class="stat-label">Gastos del sueldo</span><strong id="expensesAmountStat">$0</strong></div>
+            <div class="stat"><span class="stat-label">Ahorro programado</span><strong id="savingsAmountStat">$0</strong></div>
+            <button type="button" class="stat stat-button" data-focus-window="nextPayWindow" aria-label="Ir a la ventana flotante del próximo pago" title="Ir a la ventana del próximo pago">
+              <span class="stat-label">Próximo pago</span>
+              <strong id="nextPayStat">-</strong>
+              <span class="stat-jump" aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ventana del próximo pago -->
+      <section id="nextPayWindow" class="float-window next-pay-window" aria-label="Próximo pago" style="--x: 700px; --y: 360px;">
+        <div class="window-header" data-drag-handle="nextPayWindow">
+          <div class="window-title">
+            <span class="window-dot nextpay-dot"></span>
+            <div>
+              <p class="window-kicker">Recordatorio</p>
+              <h2>Próximo pago</h2>
+            </div>
+          </div>
+          <div class="window-tools">
+            <span id="nextPayBadge" class="badge badge-cyan">Hoy</span>
+            <button type="button" class="pin-btn" data-pin="nextPayWindow" aria-label="Fijar ventana" title="Fijar / desfijar">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5ZM12 14v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="window-body next-pay-body">
+          <div class="expense-hero">
+            <span class="expense-hero-label">Recibes</span>
+            <strong class="expense-amount next-pay-amount" id="nextPayAmount">$0</strong>
+          </div>
+          <div class="expense-facts">
+            <div class="expense-fact fact-date">
+              <span class="expense-fact-label">Fecha</span>
+              <span class="expense-fact-value" id="nextPayDate">-</span>
+            </div>
+            <div class="expense-fact fact-frequency">
+              <span class="expense-fact-label">Cada cuánto</span>
+              <span class="expense-fact-value" id="nextPayFrequency">-</span>
+            </div>
+          </div>
+          <p class="next-pay-hint" id="nextPayPending">Sin gastos antes de tu pago.</p>
+        </div>
+      </section>
+
+      <!-- Gastos: una ventana flotante por gasto -->
+      <div id="expenseWindows"></div>
+
+      <!-- Ahorros: una ventana por caja + contenedor visual -->
+      <div id="savingsWindows"></div>
+
+      <section id="savingsWindow" class="float-window savings-hub" aria-label="Cajas de ahorro" style="--x: 700px; --y: 24px;">
+        <div class="window-header" data-drag-handle="savingsWindow">
+          <div class="window-title">
+            <span class="window-dot savings-dot"></span>
+            <div>
+              <p class="window-kicker">Cajas de ahorro</p>
+              <h2>Tu.meta</h2>
+            </div>
+          </div>
+          <div class="window-tools">
+            <button type="button" class="pin-btn" data-pin="savingsWindow" aria-label="Fijar ventana" title="Fijar / desfijar">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5ZM12 14v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <span id="savingsCountBadge" class="badge">0</span>
+          </div>
+        </div>
+        <div class="window-body">
+          <div id="savingsList" class="item-list"></div>
+          <div id="savingsEmpty" class="empty-state">
+            <p>Sin cajas todavía.</p>
+            <p class="muted small">Crea una meta para apartar dinero.</p>
+          </div>
+        </div>
+        </section>
+      </div>
+
+      <div id="zoomControls" class="zoom-controls" role="toolbar" aria-label="Controles de zoom del tablero">
+        <button type="button" class="zoom-btn" data-zoom="out" aria-label="Alejar" title="Alejar">−</button>
+        <button type="button" class="zoom-btn zoom-value" data-zoom="reset" id="zoomLabel" aria-label="Volver al zoom 100%" title="Volver al 100%">100%</button>
+        <button type="button" class="zoom-btn" data-zoom="in" aria-label="Acercar" title="Acercar">+</button>
+        <button type="button" class="zoom-btn zoom-fit" data-zoom="fit" aria-label="Ajustar todas las ventanas" title="Ajustar todas las ventanas">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Menú contextual -->
+  <div id="contextMenu" class="context-menu hidden" role="menu">
+    <button type="button" class="context-item" data-action="add-expense"><span class="context-icon expense-icon">−</span><span>Agregar gasto</span></button>
+    <button type="button" class="context-item" data-action="add-saving"><span class="context-icon saving-icon">+</span><span>Agregar caja de ahorro</span></button>
+  </div>
+
+  <!-- Modal gasto / ahorro -->
+  <div id="itemModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div>
+          <p id="itemModalEyebrow" class="eyebrow">Nuevo</p>
+          <h2 id="itemModalTitle">Agregar gasto</h2>
+        </div>
+        <button type="button" id="closeItemModal" class="icon-btn" aria-label="Cerrar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <form id="itemForm" novalidate>
+        <input type="hidden" id="itemType" value="expense">
+        <input type="hidden" id="itemId" value="">
+
+        <div class="form-grid">
+          <label class="field"><span id="itemNameLabel">Nombre del gasto</span><input id="itemNameInput" type="text" maxlength="50" placeholder="Ej. Renta" required></label>
+          <label class="field"><span id="itemAmountLabel">¿Cuánto cuesta?</span><div class="input-with-prefix"><span class="prefix">$</span><input id="itemAmountInput" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" required></div></label>
+        </div>
+
+        <div class="form-grid">
+          <label class="field"><span id="itemDateLabel">Fecha de pago</span><input id="itemDateInput" type="date"></label>
+          <label class="field"><span id="itemFrequencyLabel">Cada cuánto se paga</span><select id="itemFrequencyInput"><option value="once">Una vez</option><option value="weekly">Semanal</option><option value="biweekly">Quincenal</option><option value="monthly" selected>Mensual</option></select></label>
+        </div>
+
+        <div id="expenseOnlyFields">
+          <label class="field"><span>¿De dónde sale el dinero?</span><div class="segmented two-cols" role="radiogroup" aria-label="Fuente del gasto">
+            <label class="segment"><input type="radio" name="expenseSource" value="salary" checked><span>Sueldo</span></label>
+            <label class="segment"><input type="radio" name="expenseSource" value="savings"><span>Ahorro</span></label>
+          </div></label>
+          <label class="field hidden" id="savingSourceField"><span>Caja de ahorro</span><select id="savingSourceSelect"></select></label>
+        </div>
+
+        <div id="savingOnlyFields" class="hidden">
+          <label class="field"><span>Ahorro actual (opcional)</span><div class="input-with-prefix"><span class="prefix">$</span><input id="savingCurrentInput" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></div></label>
+        </div>
+
+        <p id="itemError" class="field-error" aria-live="polite"></p>
+        <div class="modal-actions two">
+          <button type="button" id="cancelItemModal" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="saveItemBtn">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de confirmación para eliminar ventanas -->
+  <div id="confirmModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <div class="modal-card confirm-card">
+      <span class="confirm-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M5 7h14M10 11v5M14 11v5M7 7l1 11a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-11M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <p class="eyebrow">Confirmar eliminación</p>
+      <h2 id="confirmTitle">¿Eliminar esta ventana?</h2>
+      <p id="confirmMessage" class="confirm-message"></p>
+      <div class="modal-actions two">
+        <button type="button" id="confirmCancel" class="btn btn-ghost">Cancelar</button>
+        <button type="button" id="confirmAccept" class="btn btn-danger">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <template id="savingCardTemplate">
+    <article class="item-card saving-card">
+      <div class="item-main"><div class="item-top"><h3 class="item-name"></h3><strong class="item-amount"></strong></div><p class="item-meta"></p></div>
+      <div class="item-actions">
+        <button type="button" class="icon-btn item-edit" aria-label="Editar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4l10.5-10.5a1.5 1.5 0 0 0 0-2.1l-1.9-1.9a1.5 1.5 0 0 0-2.1 0L4 16v4Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="icon-btn item-delete danger" aria-label="Eliminar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14M10 11v5M14 11v5M7 7l1 11a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-11M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </article>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
