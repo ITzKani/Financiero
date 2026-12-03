@@ -108,6 +108,13 @@
 
   /* ---------- Estado ---------- */
 
+  function parseAmount(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+    const cleaned = String(value ?? '').replace(/[^0-9.-]/g, '');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+
   function defaultState() {
     return {
       profile: null,
@@ -142,9 +149,13 @@
         const legacy = localStorage.getItem('miTableroFinanciero:v1');
         if (!legacy) return base;
         const old = JSON.parse(legacy);
+        const oldProfile = old.profile;
+        const validOldProfile = oldProfile && oldProfile.name && parseAmount(oldProfile.salary) > 0 && oldProfile.salaryFrequency && oldProfile.salaryDate
+          ? { ...oldProfile, salary: parseAmount(oldProfile.salary) }
+          : null;
         return {
           ...base,
-          profile: old.profile || null,
+          profile: validOldProfile,
           expenses: Array.isArray(old.expenses) ? old.expenses : [],
           savings: Array.isArray(old.savings) ? old.savings : [],
           windows: { ...base.windows, ...(old.windows || {}) },
@@ -153,11 +164,14 @@
       }
       const parsed = JSON.parse(raw);
       const profile = parsed.profile;
-      const validProfile = profile && profile.name && Number(profile.salary) > 0 && profile.salaryFrequency && profile.salaryDate;
+      const parsedSalary = profile ? parseAmount(profile.salary) : 0;
+      const validProfile = profile && profile.name && parsedSalary > 0 && profile.salaryFrequency && profile.salaryDate
+        ? { ...profile, salary: parsedSalary }
+        : null;
       return {
         ...base,
         ...parsed,
-        profile: validProfile ? profile : null,
+        profile: validProfile,
         expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
         savings: Array.isArray(parsed.savings) ? parsed.savings : [],
         windows: { ...base.windows, ...(parsed.windows || {}) },
@@ -311,7 +325,7 @@
   /* ---------- Utilidades ---------- */
 
   function money(value) {
-    const n = Number(value) || 0;
+    const n = parseAmount(value);
     return n.toLocaleString('es-MX', {
       style: 'currency', currency: 'MXN',
       minimumFractionDigits: n % 1 === 0 ? 0 : 2,
@@ -470,7 +484,7 @@
 
     els.stepSalary.addEventListener('submit', (event) => {
       event.preventDefault();
-      const salary = Number(els.salaryInput.value);
+      const salary = parseAmount(els.salaryInput.value);
       const frequency = document.querySelector('input[name="salaryFrequency"]:checked').value;
       const date = els.salaryDateInput.value;
       if (!Number.isFinite(salary) || salary <= 0) {
@@ -489,6 +503,7 @@
 
   function getStats() {
     const p = state.profile;
+    const salary = parseAmount(p.salary);
     const cycleStart = parseDate(p.salaryDate) || parseDate(todayISO());
     const cycleEnd = p.salaryFrequency === 'weekly' ? addDays(cycleStart, 7)
       : p.salaryFrequency === 'biweekly' ? addDays(cycleStart, 14)
@@ -500,18 +515,18 @@
     state.expenses.forEach((e) => {
       const count = occurrencesWithinCycle(e.date, e.frequency || 'once', cycleStart, cycleEnd);
       if (!count) return;
-      const amount = (Number(e.amount) || 0) * count;
+      const amount = parseAmount(e.amount) * count;
       if (e.source === 'savings' && e.savingId) savingsUsed[e.savingId] = (savingsUsed[e.savingId] || 0) + amount;
       else salaryExpenses += amount;
     });
     state.savings.forEach((s) => {
-      savingsDeposits += (Number(s.amount) || 0) * occurrencesWithinCycle(s.date, s.frequency || 'monthly', cycleStart, cycleEnd);
+      savingsDeposits += parseAmount(s.amount) * occurrencesWithinCycle(s.date, s.frequency || 'monthly', cycleStart, cycleEnd);
     });
 
-    const remaining = Math.max(0, p.salary - salaryExpenses - savingsDeposits);
+    const remaining = Math.max(0, salary - salaryExpenses - savingsDeposits);
     return {
-      salary: p.salary, salaryExpenses, savingsDeposits, savingsUsed,
-      remaining, percent: p.salary > 0 ? Math.min(100, (remaining / p.salary) * 100) : 0,
+      salary, salaryExpenses, savingsDeposits, savingsUsed,
+      remaining, percent: salary > 0 ? Math.min(100, (remaining / salary) * 100) : 0,
       nextPay: nextOccurrence(p.salaryDate, p.salaryFrequency)
     };
   }
@@ -530,7 +545,7 @@
     if (item.frequency && item.frequency !== 'once') bits.push(LABELS[item.frequency]);
     if (item.type === 'expense') bits.push(`De: ${sourceName(item)}`);
     else {
-      const current = Number(item.current) || 0;
+      const current = parseAmount(item.current);
       const used = stats.savingsUsed[item.id] || 0;
       if (current > 0) bits.push(`Ahorrado: ${money(current)}`);
       if (used > 0) bits.push(`Gastado de aquí: ${money(used)}`);
@@ -557,47 +572,55 @@
 
   function renderSalaryWindow(stats) {
     const name = state.profile.name.split(/\s+/)[0];
-    els.greeting.textContent = `Hola, ${name}`;
-    els.subGreeting.textContent = isMobile()
-      ? 'Desliza para recorrer tus ventanas y toca el conector de un gasto para cambiar su origen.'
-      : 'Arrastra el fondo para recorrer el tablero infinito y haz zoom con Ctrl + rueda o con los controles. Toca el conector de un gasto para cambiar su origen.';
-    els.salaryWindowTitle.textContent = `Dinero de ${name}`;
-    els.salaryFrequencyBadge.textContent = LABELS[state.profile.salaryFrequency];
-    els.salaryAmountStat.textContent = money(stats.salary);
-    els.expensesAmountStat.textContent = money(stats.salaryExpenses);
-    els.savingsAmountStat.textContent = money(stats.savingsDeposits);
-    els.nextPayStat.textContent = stats.nextPay ? formatDate(toISO(stats.nextPay)) : '-';
+    if (els.greeting) els.greeting.textContent = `Hola, ${name}`;
+    if (els.subGreeting) {
+      els.subGreeting.textContent = isMobile()
+        ? 'Desliza para recorrer tus ventanas y toca el conector de un gasto para cambiar su origen.'
+        : 'Arrastra el fondo para recorrer el tablero infinito y haz zoom con Ctrl + rueda o con los controles. Toca el conector de un gasto para cambiar su origen.';
+    }
+    if (els.salaryWindowTitle) els.salaryWindowTitle.textContent = `Dinero de ${name}`;
+    if (els.salaryFrequencyBadge) els.salaryFrequencyBadge.textContent = LABELS[state.profile.salaryFrequency];
+    if (els.salaryAmountStat) els.salaryAmountStat.textContent = money(stats.salary);
+    if (els.expensesAmountStat) els.expensesAmountStat.textContent = money(stats.salaryExpenses);
+    if (els.savingsAmountStat) els.savingsAmountStat.textContent = money(stats.savingsDeposits);
+    if (els.nextPayStat) els.nextPayStat.textContent = stats.nextPay ? formatDate(toISO(stats.nextPay)) : '-';
     renderGauge(stats);
   }
 
   function renderNextPayWindow(stats) {
     const pay = stats.nextPay;
     const salaryFrequency = state.profile.salaryFrequency;
-    els.nextPayAmount.textContent = money(stats.salary);
-    els.nextPayFrequency.textContent = LABELS[salaryFrequency] || LABELS.monthly;
+    if (els.nextPayAmount) els.nextPayAmount.textContent = money(stats.salary);
+    if (els.nextPayFrequency) els.nextPayFrequency.textContent = LABELS[salaryFrequency] || LABELS.monthly;
     if (!pay) {
-      els.nextPayDate.textContent = '-';
-      els.nextPayBadge.textContent = 'Sin fecha';
-      els.nextPayBadge.classList.remove('badge-urgent');
-      els.nextPayPending.textContent = 'Agrega una fecha de pago para ver el recordatorio.';
+      if (els.nextPayDate) els.nextPayDate.textContent = '-';
+      if (els.nextPayBadge) {
+        els.nextPayBadge.textContent = 'Sin fecha';
+        els.nextPayBadge.classList.remove('badge-urgent');
+      }
+      if (els.nextPayPending) els.nextPayPending.textContent = 'Agrega una fecha de pago para ver el recordatorio.';
       return;
     }
     const days = daysUntil(pay);
-    els.nextPayDate.textContent = formatDateLong(toISO(pay));
-    els.nextPayBadge.textContent = relativeDayLabel(days);
-    els.nextPayBadge.classList.toggle('badge-urgent', days !== null && days <= 2);
+    if (els.nextPayDate) els.nextPayDate.textContent = formatDateLong(toISO(pay));
+    if (els.nextPayBadge) {
+      els.nextPayBadge.textContent = relativeDayLabel(days);
+      els.nextPayBadge.classList.toggle('badge-urgent', days !== null && days <= 2);
+    }
     let count = 0;
     let total = 0;
     state.expenses.forEach((expense) => {
       const next = nextOccurrence(expense.date, expense.frequency || 'once');
       if (next && next <= pay) {
         count += 1;
-        total += Number(expense.amount) || 0;
+        total += parseAmount(expense.amount);
       }
     });
-    els.nextPayPending.textContent = count
-      ? `${count} ${count === 1 ? 'gasto' : 'gastos'} antes de tu pago · ${money(total)}`
-      : 'Sin gastos antes de tu pago.';
+    if (els.nextPayPending) {
+      els.nextPayPending.textContent = count
+        ? `${count} ${count === 1 ? 'gasto' : 'gastos'} antes de tu pago · ${money(total)}`
+        : 'Sin gastos antes de tu pago.';
+    }
   }
 
   function createExpenseWindow(item, stats, index) {
@@ -667,7 +690,7 @@
     const frequency = item.frequency || 'monthly';
     const next = nextOccurrence(item.date, frequency);
     const nextText = next ? formatDateLong(toISO(next)) : 'Sin fecha';
-    const current = Number(item.current) || 0;
+    const current = parseAmount(item.current);
     const used = stats.savingsUsed[item.id] || 0;
     const section = document.createElement('section');
     section.id = id;
@@ -1311,7 +1334,7 @@
       e.preventDefault();
       const type = els.itemType.value;
       const name = els.itemNameInput.value.trim();
-      const amount = Number(els.itemAmountInput.value);
+      const amount = parseAmount(els.itemAmountInput.value);
       const date = els.itemDateInput.value;
       const frequency = els.itemFrequencyInput.value;
       if (!name) { els.itemError.textContent = 'Escribe un nombre.'; els.itemNameInput.focus(); return; }
@@ -1325,7 +1348,7 @@
           if (!state.savings.length) { els.itemError.textContent = 'Primero agrega una caja de ahorro.'; return; }
           item.savingId = els.savingSourceSelect.value;
         }
-      } else item.current = Number(els.savingCurrentInput.value) || 0;
+      } else item.current = parseAmount(els.savingCurrentInput.value);
 
       const list = type === 'expense' ? state.expenses : state.savings;
       const index = list.findIndex((x) => x.id === item.id);
