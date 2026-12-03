@@ -1,4 +1,4 @@
-/* styles.css - Mi Tablero Financiero (tema claro, colorido y móvil primero) */
+/* styles.css - Tafi (tema claro, colorido y móvil primero) */
 
 :root {
   --bg: #f7f5ff;
@@ -380,6 +380,35 @@ input, select {
   justify-content: space-between;
   gap: 16px;
   padding: 4px 2px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 8px;
+}
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--primary), var(--fuchsia) 58%, var(--pink));
+  color: #fff;
+  font-size: 1.16rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 8px 18px rgba(124, 58, 237, 0.28);
+}
+.brand-word {
+  font-size: 1.34rem;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  background: linear-gradient(100deg, var(--blue), var(--primary) 55%, var(--pink));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .topbar h1 {
   margin: 0;

@@ -1,4 +1,4 @@
-/* Mi Tablero Financiero - HTML, CSS y JavaScript puros.
+/* Tafi - Tablero personal de finanzas. HTML, CSS y JavaScript puros.
    Guardado local: localStorage con un objeto JSON (sin backend). */
 
 (function () {
